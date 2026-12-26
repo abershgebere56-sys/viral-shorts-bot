@@ -3,7 +3,10 @@ name: Viral Shorts Auto-Upload
 on:
   workflow_dispatch: # Lets you click a button to run it manually
   schedule:
-    - cron: '0 14 * * *' # Runs automatically once a day at 2:00 PM UTC (5:00 PM EAT)
+    - cron: '0 8 * * *'   # 11:00 AM EAT (Europe / UK peak)
+    - cron: '0 15 * * *'  # 6:00 PM EAT (USA morning + Europe evening)
+    - cron: '0 23 * * *'  # 2:00 AM EAT (USA prime-time evening)
+
 
 jobs:
   run-bot:
