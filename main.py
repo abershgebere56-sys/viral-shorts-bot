@@ -11,7 +11,17 @@ import edge_tts
 # ==========================================
 # CONFIGURATION - CHANGE YOUR NICHE HERE
 # ==========================================
-NICHE = "Unbelievable football facts and Messi trivia"
+import random
+
+NICHES = [
+    "Unbelievable football facts and Messi skills",
+    "Mind-blowing science and space mysteries",
+    "Crazy real-life psychological facts",
+    "Shocking history secrets nobody talks about",
+    "Insane tech and future facts",
+]
+NICHE = random.choice(NICHES)
+
 VOICE = "en-US-AndrewNeural"  # Free realistic male voice
 VIDEO_PRIVACY = "unlisted"    # Keep unlisted while testing
 
@@ -107,7 +117,7 @@ def station_4_editor(audio_path: str, srt_path: str, output_path="final_short.mp
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
-        "-shortest",
+       # "-shortest",
         output_path,
     ]
     subprocess.run(cmd, check=True)
