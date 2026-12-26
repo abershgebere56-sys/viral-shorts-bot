@@ -12,6 +12,8 @@ import edge_tts
 # CONFIGURATION - CHANGE YOUR NICHE HERE
 # ==========================================
 import random
+import urllib.parse
+import urllib.request
 
 NICHES = [
     "Unbelievable football facts and Messi skills",
@@ -99,31 +101,75 @@ def station_3_voice_actor(script: str, audio_path="voice.mp3", srt_path="subs.sr
 # ==========================================
 # STATION 4: EDITOR (Builds vertical 1080x1920 video)
 # ==========================================
-def station_4_editor(audio_path: str, srt_path: str, output_path="final_short.mp4"):
-    print("🎬 [Station 4: Editor] Rendering vertical Short with FFmpeg...")
-    # Escape path for FFmpeg subtitles filter
-    srt_escaped = srt_path.replace("\\", "/").replace(":", "\\:")
-    
-    # Creates a clean dark-themed vertical background (1080x1920)
-    # and burns in centered white subtitles synced to the AI voice
-    cmd = [
-        "ffmpeg", "-y",
-        "-f", "lavfi",
-        "-i", "color=c=#0f172a:s=1080x1920:r=30",
-        "-i", audio_path,
-        #"-vf", f"subtitles={srt_escaped}:force_style='Alignment=10,FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'",
-        "-c:v", "libx264",
-        "-preset", "fast",
-        "-pix_fmt", "yuv420p",
-        "-c:a", "aac",
-        "-b:a", "192k",
-       # "-shortest",
-        output_path,
+
+def _download_pixabay_video(query: str, out_path: str = "bg.mp4") -> bool:
+  api_key = os.environ.get("PIXABAY_API_KEY")
+  if not api_key:
+    return False
+  try:
+    url = f"https://pixabay.com/api/videos/?key={api_key}&q={urllib.parse.quote(query)}&per_page=5"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+      data = json.loads(resp.read().decode())
+    hits = data.get("hits", [])
+    if not hits:
+      return False
+    video = random.choice(hits)
+    videos = video.get("videos", {})
+    video_url = videos.get("large", {}).get("url") or videos.get(
+        "medium", {}
+    ).get("url")
+    if not video_url:
+      return False
+    urllib.request.urlretrieve(video_url, out_path)
+    return os.path.exists(out_path) and os.path.getsize(out_path) > 10000
+  except Exception as e:
+    print(f"⚠️ Pixabay fetch failed: {e}")
+    return False
+
+
+def station_4_editor(
+    audio_path: str, srt_path: str, output_path="final_short.mp4", topic=""
+):
+  print("🎬 [Station 4: Editor] Rendering vertical Short with FFmpeg...")
+  bg_path = "bg.mp4"
+  search_query = topic if topic else NICHE
+  short_query = " ".join(search_query.split()[:2])
+  has_bg = _download_pixabay_video(short_query, bg_path)
+
+  if has_bg:
+    print(f"   ✅ Downloaded Pixabay HD video for: {short_query}")
+    video_input = ["-stream_loop", "-1", "-i", bg_path]
+    vf = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+  else:
+    print("   ⚠️ Using fallback dark background")
+    video_input = ["-f", "lavfi", "-i", "color=c=#0f172a:s=1080x1920:r=30"]
+    vf = None
+
+  cmd = ["ffmpeg", "-y", *video_input, "-i", audio_path]
+  if vf:
+    cmd += ["-vf", vf]
+  cmd += [
+      "-c:v",
+      "libx264",
+      "-preset",
+      "fast",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      output_path,
+  ]
+  subprocess.run(cmd, check=True)
+  print(f"   ✅ Finished video saved to {output_path}")
+  return output_path
+
     ]
     subprocess.run(cmd, check=True)
     print(f"   ✅ Finished video saved to {output_path}")
     return output_path
-
 # ==========================================
 # STATION 5: PUBLISHER (Uploads to YouTube)
 # ==========================================
