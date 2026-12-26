@@ -101,7 +101,7 @@ def station_4_editor(audio_path: str, srt_path: str, output_path="final_short.mp
         "-f", "lavfi",
         "-i", "color=c=#0f172a:s=1080x1920:r=30",
         "-i", audio_path,
-        "-vf", f"subtitles={srt_escaped}:force_style='Alignment=10,FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'",
+        #"-vf", f"subtitles={srt_escaped}:force_style='Alignment=10,FontName=Arial,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'",
         "-c:v", "libx264",
         "-preset", "fast",
         "-pix_fmt", "yuv420p",
