@@ -166,10 +166,7 @@ def station_4_editor(
   print(f"   ✅ Finished video saved to {output_path}")
   return output_path
 
-    ]
-    subprocess.run(cmd, check=True)
-    print(f"   ✅ Finished video saved to {output_path}")
-    return output_path
+    
 # ==========================================
 # STATION 5: PUBLISHER (Uploads to YouTube)
 # ==========================================
