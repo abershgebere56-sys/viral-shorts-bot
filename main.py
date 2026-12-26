@@ -28,7 +28,7 @@ def station_1_researcher(niche: str) -> str:
     Reply with ONLY the topic title (1 short sentence), nothing else.
     """
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
     )
     topic = response.text.strip()
@@ -57,7 +57,7 @@ def station_2_writer(topic: str) -> dict:
     }}
     """
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
         config={"response_mime_type": "application/json"},
     )
