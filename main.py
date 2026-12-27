@@ -121,11 +121,14 @@ def _download_pixabay_video(query: str, out_path: str = "bg.mp4") -> bool:
     ).get("url")
     if not video_url:
       return False
-    urllib.request.urlretrieve(video_url, out_path)
+    dl_req = urllib.request.Request(video_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(dl_req, timeout=30) as v_resp, open(out_path, "wb") as f:
+      f.write(v_resp.read())
     return os.path.exists(out_path) and os.path.getsize(out_path) > 10000
   except Exception as e:
     print(f"⚠️ Pixabay fetch failed: {e}")
     return False
+       
 
 
 def station_4_editor(
