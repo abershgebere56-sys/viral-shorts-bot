@@ -191,18 +191,23 @@ def station_4_editor(
         print("    ⚠️ Using fallback dark background")
         video_input = ["-f", "lavfi", "-i", "color=c=#0f172a:s=1080x1920:r=30"]
 
+    vf_args = []
+    if os.path.exists(srt_path) and os.path.getsize(srt_path) > 0:
+        vf_args = ["-vf", f"subtitles={os.path.abspath(srt_path)}:force_style='{sub_style}'"]
+
     cmd = [
         "ffmpeg", "-y",
         *video_input,
         "-i", audio_path,
         "-map", "0:v:0",
         "-map", "1:a:0",
-        "-vf", f"subtitles={srt_path}:force_style='{sub_style}'",
+        *vf_args,
         "-t", f"{duration:.2f}",
         "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k",
         output_path,
     ]
+
     subprocess.run(cmd, check=True)
     print(f"    ✅ Finished video saved to {output_path}")
     return output_path
