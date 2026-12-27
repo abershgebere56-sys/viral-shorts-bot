@@ -149,7 +149,7 @@ def station_4_editor(
   cmd = ["ffmpeg", "-y", *video_input, "-i", audio_path]
   if vf:
     cmd += ["-vf", vf]
-   probe = subprocess.run(
+    probe = subprocess.run(
         [
             "ffprobe",
             "-v",
