@@ -102,4 +102,4 @@ def draw_stickman(draw: ImageDraw.ImageDraw, cx: int, cy: int, t: float, pose: s
     """Draws a modern minimalist stickman with smooth joint kinematics and glowing accents."""
     line_color = (245, 245, 250)  # Crisp off-white
     accent_color = (0, 230, 255) if pose in ("victory", "pointing", "running") else (255, 70, 95)
-    glow_color = (0, 140, 180) if pose in ("victory", "pointing
+    glow_color = (0, 140, 180) if pose in ("victory", "pointing", "running") else (180, 40, 60)
