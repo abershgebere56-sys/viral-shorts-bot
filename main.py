@@ -148,8 +148,8 @@ def station_4_editor(
 
   cmd = ["ffmpeg", "-y", *video_input, "-i", audio_path]
   if vf:
-    cmd += ["-vf", vf]
-    probe = subprocess.run(
+        cmd += ["-vf", vf]
+  probe = subprocess.run(
         [
             "ffprobe",
             "-v",
@@ -164,8 +164,8 @@ def station_4_editor(
         text=True,
         check=True,
     )
-    duration = probe.stdout.strip()
-    cmd += [
+  duration = probe.stdout.strip()
+  cmd += [
         "-t",
         duration,
         "-c:v",
@@ -180,9 +180,10 @@ def station_4_editor(
         "192k",
         output_path,
     ]
-    subprocess.run(cmd, check=True)
-    print(f"    ✅ Finished video saved to {output_path}")
-    return output_path
+  subprocess.run(cmd, check=True)
+  print(f"    ✅ Finished video saved to {output_path}")
+  return output_path
+
 
 
     
