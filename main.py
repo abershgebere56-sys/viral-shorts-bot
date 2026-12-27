@@ -149,19 +149,39 @@ def station_4_editor(
   cmd = ["ffmpeg", "-y", *video_input, "-i", audio_path]
   if vf:
     cmd += ["-vf", vf]
-  cmd += [
-      "-c:v",
-      "libx264",
-      "-preset",
-      "fast",
-      "-pix_fmt",
-      "yuv420p",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "192k",
-      output_path,
-  ]
+   probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            audio_path,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+      )
+    duration = probe.stdout.strip()
+
+    cmd += [
+        "-t",
+        duration,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        output_path,
+    ]
+
   subprocess.run(cmd, check=True)
   print(f"   ✅ Finished video saved to {output_path}")
   return output_path
