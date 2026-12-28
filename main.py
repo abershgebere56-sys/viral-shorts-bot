@@ -26,14 +26,26 @@ if not PIXABAY_API_KEY:
 genai.configure(api_key=GEMINI_API_KEY)
 
 # ==========================================
-# 2. CLEAN & WRAP TEXT (FIXES THE □ BOX BUG)
+# 2. CLEAN & WRAP TEXT (100% FIXES □ BOX BUG)
 # ==========================================
 def clean_text(text):
-    text = re.sub(r"[^\x20-\x7E]", "", text)
+    # Remove any non-ASCII chars, emojis, tabs, or hidden control chars
+    text = re.sub(r"[^\x20-\x7E]", " ", text)
+    text = re.sub(r"\s+", " ", text)
     return text.strip()
 
 
-def wrap_text_to_file(text, filename="quote.txt", max_chars=24):
+def escape_drawtext(text):
+    return (
+        text.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "")
+        .replace('"', "")
+        .replace("%", "\\%")
+    )
+
+
+def wrap_lines(text, max_chars=26):
     cleaned = clean_text(text)
     words = cleaned.split()
     lines, current = [], []
@@ -45,15 +57,13 @@ def wrap_text_to_file(text, filename="quote.txt", max_chars=24):
             current = [w]
     if current:
         lines.append(" ".join(current))
-    with open(filename, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-    return filename
+    return lines
 
 # ==========================================
 # 3. FETCH BACKGROUND VIDEO (PATH B -> PATH A)
 # ==========================================
 def get_background_video(query, save_path="bg_video.mp4"):
-    # Path B: If you later add a 'clips/' folder with .mp4 files, pick one randomly
+    # Path B: If you add a 'clips/' folder with .mp4 files, pick one randomly
     if os.path.isdir("clips"):
         local_clips = [
             os.path.join("clips", f)
@@ -71,7 +81,7 @@ def get_background_video(query, save_path="bg_video.mp4"):
         "key": PIXABAY_API_KEY,
         "q": query,
         "video_type": "film",
-        "per_page": 15,
+        "per_page": 20,
         "safesearch": "true",
     }
     res = requests.get(url, params=params, timeout=15).json()
@@ -120,39 +130,76 @@ def get_music_file():
     return None
 
 # ==========================================
-# 5. GEMINI QUOTE GENERATOR (STRICTLY ALTERNATES)
+# 5. GEMINI QUOTE GENERATOR (4 EMOTIONAL STYLES)
 # ==========================================
 def generate_quote_data():
-    # Alternate strictly based on GitHub Actions run number
-    run_number = int(os.getenv("GITHUB_RUN_NUMBER", "0"))
-    style = "comment_bait" if run_number % 2 == 0 else "single_deep_quote"
+    styles = ["life_truth", "comment_bait", "raw_pain", "stoic_silence"]
+    run_number = int(os.getenv("GITHUB_RUN_NUMBER", str(random.randint(0, 999))))
+    style = styles[run_number % len(styles)]
     print(f"Run #{run_number} -> Selected style: {style}")
 
-    if style == "comment_bait":
-        prompt = """
-Create a viral, comment-bait YouTube Short quote prompt that makes people reply in the comments (like: "Hit me with the deepest quote you know.").
+    prompts = {
+        "comment_bait": """
+Create a viral, emotional comment-bait question for a dark black-and-white YouTube Short that makes viewers reply in the comments.
+Examples of the vibe (DO NOT copy these, invent a fresh one):
+- "Hit me with the deepest quote you know."
+- "What truth about life took you years to accept?"
+- "What is a lesson pain taught you that no one else could?"
+NEVER use the word "heaviest" or "carrying".
 Return ONLY valid JSON (no markdown, no backticks):
 {
   "title": "Short engaging title under 55 chars #shorts",
   "description": "Drop yours in the comments. #shorts #quotes #deep #mindset",
-  "quote_text": "One short question line (max 10 words, no emojis)",
-  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. ocean waves night, rain window, dark forest fog, lonely street night)"
+  "quote_text": "One short emotional question (max 12 words, plain ASCII only, no emojis)",
+  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. ocean waves night, rain window, dark forest fog, lone silhouette)"
 }
-"""
-    else:
-        prompt = """
-Create a viral, raw, stoic, deeply emotional single quote for a dark black-and-white YouTube Short.
+""",
+        "life_truth": """
+Create a viral, heartbreakingly honest life truth quote for a dark black-and-white YouTube Short.
+Examples of the vibe (DO NOT copy these, invent a fresh one):
+- "One thing I learned in life. You can be important to someone, but not all the time."
+- "People do not abandon you all at once. They just slowly stop showing up."
 Return ONLY valid JSON (no markdown, no backticks):
 {
-  "title": "Short dark title under 55 chars #shorts",
-  "description": "Read that again. #shorts #quotes #stoicism #motivation",
-  "quote_text": "One powerful deep quote (max 16 words, no emojis)",
-  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. ocean waves night, rain window, lone man silhouette, dark clouds)"
+  "title": "Short emotional title under 55 chars #shorts",
+  "description": "Read that again. #shorts #quotes #life #reality",
+  "quote_text": "One powerful life truth (max 18 words, plain ASCII only, no emojis)",
+  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. lonely street night, rain glass, city lights night, dark clouds)"
 }
-"""
+""",
+        "raw_pain": """
+Create a viral, raw, vulnerable emotional quote about silent pain, self-doubt, or being tired of pretending to be okay.
+Examples of the vibe (DO NOT copy these, invent a fresh one):
+- "Maybe I do deserve all of this pain, maybe deep down I am the problem."
+- "The hardest part is smiling all day and falling apart the second the door closes."
+Return ONLY valid JSON (no markdown, no backticks):
+{
+  "title": "Short dark emotional title under 55 chars #shorts",
+  "description": "If you feel this, keep going. #shorts #quotes #pain #deep",
+  "quote_text": "One raw emotional quote (max 18 words, plain ASCII only, no emojis)",
+  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. man walking rain, foggy forest night, dark ocean storm)"
+}
+""",
+        "stoic_silence": """
+Create a viral, poetic, stoic quote about silence, solitude, self-respect, or outgrowing people.
+Examples of the vibe (DO NOT copy these, invent a fresh one):
+- "Silence also has a voice. But it needs a soul to understand it."
+- "Once you learn to enjoy your own company, nobody can threaten you with leaving."
+Return ONLY valid JSON (no markdown, no backticks):
+{
+  "title": "Short stoic title under 55 chars #shorts",
+  "description": "Silence speaks loudest. #shorts #quotes #stoicism #motivation",
+  "quote_text": "One deep poetic quote (max 18 words, plain ASCII only, no emojis)",
+  "video_query": "2-3 word moody dark aesthetic video keyword (e.g. misty mountain dark, dark forest road, night sky clouds)"
+}
+""",
+    }
 
-    model = genai.GenerativeModel("gemini-3.5-flash-lite")
-    response = model.generate_content(prompt)
+    model = genai.GenerativeModel(
+        "gemini-3.5-flash-lite",
+        generation_config={"temperature": 1.1},
+    )
+    response = model.generate_content(prompts[style])
     raw = response.text.strip().replace("```json", "").replace("```", "").strip()
     return json.loads(raw, strict=False)
 
@@ -164,16 +211,27 @@ def build_bw_short(bg_video_path, quote_text, music_path=None, output_path="shor
     if not os.path.exists(font_path):
         font_path = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
 
-    quote_file = wrap_text_to_file(quote_text, "quote.txt", max_chars=24)
+    lines = wrap_lines(quote_text, max_chars=26)
+    line_height = 76
+    total_height = len(lines) * line_height
+    start_y = f"(h-{total_height})/2"
+
+    draw_filters = []
+    for idx, line in enumerate(lines):
+        safe_line = escape_drawtext(line)
+        y_pos = f"{start_y}+{idx * line_height}"
+        draw_filters.append(
+            f"drawtext=fontfile={font_path}:text='{safe_line}':fontcolor=white:fontsize=56:"
+            f"x=(w-text_w)/2:y={y_pos}:shadowcolor=black@0.9:shadowx=3:shadowy=3"
+        )
 
     vf = (
         f"scale=1080:1920:force_original_aspect_ratio=increase,"
         f"crop=1080:1920,"
         f"hue=s=0,"
         f"eq=contrast=1.25:brightness=-0.12,"
-        f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.25:t=fill,"
-        f"drawtext=fontfile={font_path}:textfile={quote_file}:fontcolor=white:fontsize=58:"
-        f"x=(w-text_w)/2:y=(h-text_h)/2:shadowcolor=black@0.9:shadowx=3:shadowy=3:line_spacing=20"
+        f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.28:t=fill,"
+        + ",".join(draw_filters)
     )
 
     cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", bg_video_path]
