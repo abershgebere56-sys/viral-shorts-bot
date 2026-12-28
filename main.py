@@ -1,279 +1,280 @@
-import asyncio
-import json
-import math
 import os
+import json
+import random
 import subprocess
-import edge_tts
-from google import genai
-from google.genai import types
+import requests
+import google.generativeai as genai
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from PIL import Image, ImageDraw, ImageFont
 
 # ==========================================
-# CONFIGURATION & SETUP
+# 1. ENVIRONMENT SECRETS
 # ==========================================
-WIDTH, HEIGHT = 1080, 1920
-FPS = 30
-VOICE = "en-US-ChristopherNeural"
-OUTPUT_AUDIO = "voiceover.mp3"
-OUTPUT_VIDEO = "final_short.mp4"
-FRAMES_DIR = "frames"
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+PIXABAY_API_KEY = os.getenv("PIXABAY_API_KEY")
+UNSPLASH_ACCESS_KEY = os.getenv("UNSPLASH_ACCESS_KEY")
+YOUTUBE_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID")
+YOUTUBE_CLIENT_SECRET = os.getenv("YOUTUBE_CLIENT_SECRET")
+YOUTUBE_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN")
 
-os.makedirs(FRAMES_DIR, exist_ok=True)
+if not GEMINI_API_KEY:
+    raise ValueError("Missing GEMINI_API_KEY in GitHub Secrets!")
 
-
-# ==========================================
-# STATION 1: SCRIPT GENERATION (GEMINI API)
-# ==========================================
-def station_1_script():
-    api_key = os.environ.get("GEMINI_API_KEY")
-    client = genai.Client(api_key=api_key)
-
-    prompt = """
-    Write a punchy, high-retention 50-second YouTube Short script in the "Problem -> Upgrade" format
-    (e.g., psychology, productivity, discipline, or focus).
-    Return ONLY valid JSON with this exact structure:
-    {
-      "title": "Catchy Short Title #shorts",
-      "description": "Short description with hashtags",
-      "segments": [
-        {"pose": "stressed", "caption": "Short 4-6 word punchy line", "text": "Spoken sentence for TTS."},
-        {"pose": "thinking", "caption": "Next punchy line", "text": "Next spoken sentence."},
-        {"pose": "running", "caption": "Action line", "text": "Spoken action line."},
-        {"pose": "victory", "caption": "The upgrade result", "text": "Spoken upgrade line."}
-      ]
-    }
-    Allowed poses: "stressed", "thinking", "walking", "running", "victory", "pointing".
-    Keep total spoken words around 110-130 words. Include 8 to 10 segments.
-    """
-
-    response = client.models.generate_content(
-        model="gemini-3.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
-    return json.loads(response.text)
-
+genai.configure(api_key=GEMINI_API_KEY)
 
 # ==========================================
-# STATION 2: VOICEOVER (EDGE-TTS)
+# 2. SMART HD QUALITY-SCORING IMAGE FETCHER
 # ==========================================
-async def _generate_tts(full_text: str):
-    communicate = edge_tts.Communicate(full_text, VOICE, rate="+8%")
-    await communicate.save(OUTPUT_AUDIO)
+def score_image(width, height, source, target_ratio=9 / 16):
+    """Scores images based on HD resolution, vertical 9:16 fit, and cinematic source quality."""
+    if not width or not height or width < 720 or height < 720:
+        return -1  # Reject blurry/low-res images immediately
+
+    score = 0
+    # 1. Resolution score (prioritize Full HD / Ultra HD)
+    megapixels = (width * height) / 1_000_000
+    score += min(megapixels * 10, 50)
+
+    # 2. Vertical 9:16 aspect ratio fit for YouTube Shorts
+    img_ratio = width / height
+    ratio_diff = abs(img_ratio - target_ratio)
+    if ratio_diff < 0.15:
+        score += 40  # Near-perfect vertical fit
+    elif img_ratio < 1.0:
+        score += 20  # Portrait orientation
+
+    # 3. Aesthetic source quality preference
+    if source == "unsplash":
+        score += 10
+    elif source == "pixabay":
+        score += 5
+    elif source == "openverse":
+        score += 3
+
+    return score
 
 
-def station_2_voiceover(script_data):
-    full_text = " ".join([seg["text"] for seg in script_data["segments"]])
-    asyncio.run(_generate_tts(full_text))
+def fetch_best_hd_image(query, save_path):
+    """Searches Unsplash, Pixabay, and Openverse, then downloads the #1 highest-scoring HD image."""
+    candidates = []
 
-    # Measure exact audio duration using ffprobe
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        OUTPUT_AUDIO,
+    # --- Unsplash (Ultra HD / Cinematic) ---
+    if UNSPLASH_ACCESS_KEY:
+        try:
+            res = requests.get(
+                "https://api.unsplash.com/search/photos",
+                params={
+                    "query": query,
+                    "per_page": 10,
+                    "orientation": "portrait",
+                    "client_id": UNSPLASH_ACCESS_KEY,
+                },
+                timeout=10,
+            ).json()
+            for item in res.get("results", []):
+                w, h = item.get("width", 0), item.get("height", 0)
+                img_url = item.get("urls", {}).get("full") or item.get("urls", {}).get("regular")
+                if img_url:
+                    candidates.append({
+                        "url": img_url,
+                        "source": "unsplash",
+                        "score": score_image(w, h, "unsplash"),
+                    })
+        except Exception as e:
+            print(f"[Unsplash error]: {e}")
+
+    # --- Pixabay (High-Res Variety) ---
+    if PIXABAY_API_KEY:
+        try:
+            res = requests.get(
+                "https://pixabay.com/api/",
+                params={
+                    "key": PIXABAY_API_KEY,
+                    "q": query,
+                    "image_type": "photo",
+                    "orientation": "vertical",
+                    "min_width": 1080,
+                    "per_page": 10,
+                    "safesearch": "true",
+                },
+                timeout=10,
+            ).json()
+            for item in res.get("hits", []):
+                w, h = item.get("imageWidth", 0), item.get("imageHeight", 0)
+                img_url = item.get("largeImageURL") or item.get("webformatURL")
+                if img_url:
+                    candidates.append({
+                        "url": img_url,
+                        "source": "pixabay",
+                        "score": score_image(w, h, "pixabay"),
+                    })
+        except Exception as e:
+            print(f"[Pixabay error]: {e}")
+
+    # --- Openverse (Free, No API Key Required) ---
+    try:
+        res = requests.get(
+            "https://api.openverse.org/v1/images/",
+            params={
+                "q": query,
+                "page_size": 10,
+                "aspect_ratio": "tall",
+            },
+            headers={"User-Agent": "ViralShortsBot/1.0"},
+            timeout=10,
+        ).json()
+        for item in res.get("results", []):
+            w, h = item.get("width", 0), item.get("height", 0)
+            img_url = item.get("url")
+            if img_url and img_url.lower().endswith((".jpg", ".jpeg", ".png")):
+                candidates.append({
+                    "url": img_url,
+                    "source": "openverse",
+                    "score": score_image(w, h, "openverse"),
+                })
+    except Exception as e:
+        print(f"[Openverse error]: {e}")
+
+    valid = [c for c in candidates if c["score"] > 0]
+    if not valid:
+        raise RuntimeError(f"No HD vertical images found for query: {query}")
+
+    best = max(valid, key=lambda x: x["score"])
+    print(f"Winner for '{query}': [{best['source'].upper()}] (Score: {best['score']:.1f})")
+
+    img_data = requests.get(best["url"], timeout=20).content
+    with open(save_path, "wb") as f:
+        f.write(img_data)
+    return save_path
+
+
+# ==========================================
+# 3. GEMINI VIRAL SCRIPT GENERATOR
+# ==========================================
+def generate_short_script():
+    formats = [
+        "emotional countdown (3 life-changing truths)",
+        "fall-and-rise transformation arc",
+        "cinematic deep quotes about discipline and silence",
+        "evolution of mindset (before vs after)",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return float(result.stdout.strip())
+    chosen_format = random.choice(formats)
+    print(f"Chosen format: {chosen_format}")
+
+    prompt = f"""
+Create a viral, emotional YouTube Short script in the format: "{chosen_format}".
+Return ONLY valid JSON (no markdown code blocks, no extra text) with this exact structure:
+{{
+  "title": "Catchy short title under 60 chars #shorts",
+  "description": "Short engaging description with hashtags #shorts #motivation #mindset",
+  "slides": [
+    {{"text": "Short punchy line 1 (max 8 words)", "image_query": "cinematic dark moody keyword"}},
+    {{"text": "Short punchy line 2 (max 8 words)", "image_query": "specific dramatic visual keyword"}},
+    {{"text": "Short punchy line 3 (max 8 words)", "image_query": "inspiring victory visual keyword"}},
+    {{"text": "Short punchy line 4 (max 8 words)", "image_query": "epic sunrise silhouette keyword"}}
+  ]
+}}
+Make image_query simple, visual, and great for finding vertical HD photos.
+"""
+    model = genai.GenerativeModel("gemini-1.5-flash")
+    response = model.generate_content(prompt)
+    raw = response.text.strip().replace("```json", "").replace("```", "").strip()
+    return json.loads(raw)
 
 
 # ==========================================
-# STATION 4: STICKMAN ANIMATION ENGINE
+# 4. FFMPEG 9:16 SHORTS RENDERER
 # ==========================================
-def load_font(size: int):
-    font_paths = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+def wrap_text(text, max_chars=20):
+    words = text.split()
+    lines, current = [], []
+    for w in words:
+        if sum(len(x) for x in current) + len(current) + len(w) <= max_chars:
+            current.append(w)
+        else:
+            lines.append(" ".join(current))
+            current = [w]
+    if current:
+        lines.append(" ".join(current))
+    return "\n".join(lines).replace(":", r"\:").replace("'", "")
+
+
+def build_video(slides, output_path="short_output.mp4"):
+    clip_paths = []
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    if not os.path.exists(font_path):
+        font_path = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+
+    for i, slide in enumerate(slides):
+        img_path = f"slide_{i}.jpg"
+        clip_path = f"clip_{i}.mp4"
+        fetch_best_hd_image(slide["image_query"], img_path)
+
+        text_clean = wrap_text(slide["text"])
+        duration = 3.5  # seconds per slide (~14s total Short)
+        frames = int(duration * 30)
+
+        vf = (
+            f"scale=1080:1920:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920,"
+            f"zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
+            f"eq=contrast=1.1:brightness=-0.06:saturation=1.15,"
+            f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.35:t=fill,"
+            f"drawtext=fontfile={font_path}:text='{text_clean}':fontcolor=white:fontsize=64:"
+            f"x=(w-text_w)/2:y=(h-text_h)/2:shadowcolor=black@0.8:shadowx=3:shadowy=3:line_spacing=18"
+        )
+
+        cmd = [
+            "ffmpeg", "-y",
+            "-loop", "1",
+            "-i", img_path,
+            "-vf", vf,
+            "-t", str(duration),
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            "-r", "30",
+            clip_path,
+        ]
+        subprocess.run(cmd, check=True)
+        clip_paths.append(clip_path)
+
+    # Concatenate all clips
+    with open("clips.txt", "w") as f:
+        for cp in clip_paths:
+            f.write(f"file '{cp}'\n")
+
+    concat_cmd = [
+        "ffmpeg", "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", "clips.txt",
+        "-c", "copy",
+        output_path,
     ]
-    for path in font_paths:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
-
-
-def draw_stickman(draw: ImageDraw.ImageDraw, cx: int, cy: int, t: float, pose: str):
-    """Draws a modern minimalist stickman with smooth joint kinematics and glowing accents."""
-    line_color = (245, 245, 250)  # Crisp off-white
-    accent_color = (0, 230, 255) if pose in ("victory", "pointing", "running") else (255, 70, 95)
-    glow_color = (0, 140, 180) if pose in ("victory", "pointing", "running") else (180, 40, 60)
-    head_r = 55
-    torso_len = 190
-    arm_len = 135
-    leg_len = 175
-
-    # Subtle breathing / bouncing motion
-    bounce = math.sin(t * 6.0) * 12
-    hip_x, hip_y = cx, cy + 40 + bounce
-    shoulder_x, shoulder_y = cx, hip_y - torso_len
-    head_x, head_y = cx, shoulder_y - head_r - 15
-
-    # Joint angles depending on pose
-    if pose == "stressed":
-        head_x += math.sin(t * 14) * 5
-        l_elbow = (shoulder_x - 70, shoulder_y - 35)
-        l_hand = (head_x - 50, head_y - 10)
-        r_elbow = (shoulder_x + 70, shoulder_y - 35)
-        r_hand = (head_x + 50, head_y - 10)
-        l_foot = (hip_x - 70, hip_y + leg_len)
-        r_foot = (hip_x + 70, hip_y + leg_len)
-    elif pose == "thinking":
-        l_elbow = (shoulder_x - 85, shoulder_y + 70)
-        l_hand = (hip_x - 20, hip_y - 40)
-        r_elbow = (shoulder_x + 75, shoulder_y + 40)
-        r_hand = (head_x + 25, head_y + head_r + 15)
-        l_foot = (hip_x - 55, hip_y + leg_len)
-        r_foot = (hip_x + 65, hip_y + leg_len)
-    elif pose == "running":
-        swing = math.sin(t * 10.0)
-        l_elbow = (shoulder_x - 60 * swing, shoulder_y + 80)
-        l_hand = (shoulder_x - 95 * swing, shoulder_y + 25)
-        r_elbow = (shoulder_x + 60 * swing, shoulder_y + 80)
-        r_hand = (shoulder_x + 95 * swing, shoulder_y + 25)
-        l_foot = (hip_x - 110 * swing, hip_y + leg_len - abs(swing) * 35)
-        r_foot = (hip_x + 110 * swing, hip_y + leg_len - abs(swing) * 35)
-    elif pose == "victory":
-        wave = math.sin(t * 7.0) * 20
-        l_elbow = (shoulder_x - 90, shoulder_y - 50)
-        l_hand = (shoulder_x - 115, shoulder_y - 140 + wave)
-        r_elbow = (shoulder_x + 90, shoulder_y - 50)
-        r_hand = (shoulder_x + 115, shoulder_y - 140 - wave)
-        l_foot = (hip_x - 80, hip_y + leg_len)
-        r_foot = (hip_x + 80, hip_y + leg_len)
-    else:  # pointing / walking
-        wave = math.sin(t * 5.0) * 18
-        l_elbow = (shoulder_x - 75, shoulder_y + 75)
-        l_hand = (shoulder_x - 105, shoulder_y + 130)
-        r_elbow = (shoulder_x + 85, shoulder_y - 10)
-        r_hand = (shoulder_x + 175, shoulder_y - 45 + wave)
-        l_foot = (hip_x - 65 + wave, hip_y + leg_len)
-        r_foot = (hip_x + 65 - wave, hip_y + leg_len)
-
-    # Outer glow halo behind head
-    draw.ellipse(
-        [head_x - head_r - 14, head_y - head_r - 14, head_x + head_r + 14, head_y + head_r + 14],
-        outline=glow_color,
-        width=6,
-    )
-    # Head
-    draw.ellipse(
-        [head_x - head_r, head_y - head_r, head_x + head_r, head_y + head_r],
-        fill=(18, 18, 24),
-        outline=accent_color,
-        width=8,
-    )
-
-    # Torso & limbs
-    w = 14
-    draw.line([(shoulder_x, shoulder_y), (hip_x, hip_y)], fill=line_color, width=w)
-    draw.line([(shoulder_x, shoulder_y), l_elbow, l_hand], fill=line_color, width=w, joint="curve")
-    draw.line([(shoulder_x, shoulder_y), r_elbow, r_hand], fill=accent_color, width=w, joint="curve")
-    draw.line([(hip_x, hip_y), l_foot], fill=line_color, width=w)
-    draw.line([(hip_x, hip_y), r_foot], fill=line_color, width=w)
-
-
-def station_4_editor(script_data, duration: float):
-    segments = script_data["segments"]
-    total_frames = int(duration * FPS)
-    seg_duration = duration / len(segments)
-    font = load_font(74)
-    small_font = load_font(38)
-
-    for frame_idx in range(total_frames):
-        t = frame_idx / FPS
-        seg_idx = min(int(t / seg_duration), len(segments) - 1)
-        seg = segments[seg_idx]
-        pose = seg.get("pose", "pointing")
-        caption = seg.get("caption", "").upper()
-
-        # Dark-mode canvas
-        img = Image.new("RGB", (WIDTH, HEIGHT), (10, 10, 16))
-        draw = ImageDraw.Draw(img)
-
-        # Subtle background floor grid line
-        floor_y = HEIGHT // 2 + 270
-        draw.line([(120, floor_y), (WIDTH - 120, floor_y)], fill=(45, 50, 70), width=4)
-
-        # Top progress bar
-        progress = frame_idx / max(total_frames - 1, 1)
-        bar_color = (0, 230, 255) if pose in ("victory", "pointing", "running") else (255, 70, 95)
-        draw.rectangle([0, 0, int(WIDTH * progress), 14], fill=bar_color)
-
-        # Label tag
-        tag_text = "UPGRADE" if pose in ("victory", "pointing", "running") else "PROBLEM"
-        draw.text((WIDTH // 2, 180), tag_text, fill=bar_color, font=small_font, anchor="mm")
-
-        # Draw Stickman
-        draw_stickman(draw, WIDTH // 2, HEIGHT // 2, t, pose)
-
-        # Kinetic Caption (word wrap if long)
-        words = caption.split()
-        lines = []
-        current = ""
-        for word in words:
-            if len(current + " " + word) <= 16:
-                current = (current + " " + word).strip()
-            else:
-                lines.append(current)
-                current = word
-        if current:
-            lines.append(current)
-
-        y_text = HEIGHT - 420
-        for line in lines:
-            draw.text((WIDTH // 2 + 3, y_text + 3), line, fill=(0, 0, 0), font=font, anchor="mm")
-            draw.text((WIDTH // 2, y_text), line, fill=(255, 255, 255), font=font, anchor="mm")
-            y_text += 92
-
-        img.save(f"{FRAMES_DIR}/frame_{frame_idx:05d}.png")
-
-    # Combine frames + audio with FFmpeg
-    ffmpeg_cmd = [
-        "ffmpeg",
-        "-y",
-        "-framerate",
-        str(FPS),
-        "-i",
-        f"{FRAMES_DIR}/frame_%05d.png",
-        "-i",
-        OUTPUT_AUDIO,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-shortest",
-        OUTPUT_VIDEO,
-    ]
-    subprocess.run(ffmpeg_cmd, check=True)
+    subprocess.run(concat_cmd, check=True)
+    return output_path
 
 
 # ==========================================
-# STATION 5: YOUTUBE UPLOAD
+# 5. YOUTUBE SHORTS UPLOADER
 # ==========================================
-def station_5_upload(script_data):
+def upload_to_youtube(video_path, title, description):
     creds = Credentials(
-        token=None,
-        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        None,
+        refresh_token=YOUTUBE_REFRESH_TOKEN,
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.environ["YOUTUBE_CLIENT_ID"],
-        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+        client_id=YOUTUBE_CLIENT_ID,
+        client_secret=YOUTUBE_CLIENT_SECRET,
     )
     youtube = build("youtube", "v3", credentials=creds)
 
     body = {
         "snippet": {
-            "title": script_data["title"][:100],
-            "description": script_data["description"],
-            "tags": ["shorts", "selfimprovement", "animation"],
-            "categoryId": "27",
+            "title": title[:100],
+            "description": description,
+            "tags": ["shorts", "viral", "motivation", "mindset"],
+            "categoryId": "22",
         },
         "status": {
             "privacyStatus": "public",
@@ -281,22 +282,21 @@ def station_5_upload(script_data):
         },
     }
 
-    media = MediaFileUpload(OUTPUT_VIDEO, chunksize=-1, resumable=True, mimetype="video/mp4")
+    media = MediaFileUpload(video_path, chunksize=-1, resumable=True, mimetype="video/mp4")
     request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
     response = request.execute()
     print(f"Uploaded successfully! Video ID: {response.get('id')}")
 
 
+# ==========================================
+# 6. MAIN RUNNER
+# ==========================================
+def main():
+    script = generate_short_script()
+    print(f"Title: {script['title']}")
+    video_file = build_video(script["slides"], "short_output.mp4")
+    upload_to_youtube(video_file, script["title"], script["description"])
+
+
 if __name__ == "__main__":
-    print("1/4 Generating script...")
-    script = station_1_script()
-
-    print("2/4 Generating voiceover...")
-    duration = station_2_voiceover(script)
-    print(f"Audio duration: {duration:.2f}s")
-
-    print("3/4 Rendering stickman animation...")
-    station_4_editor(script, duration)
-
-    print("4/4 Uploading to YouTube...")
-    station_5_upload(script)
+    main()
