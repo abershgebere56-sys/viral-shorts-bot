@@ -177,7 +177,7 @@ Return ONLY valid JSON (no markdown code blocks, no extra text) with this exact 
 }}
 Make image_query simple, visual, and great for finding vertical HD photos.
 """
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel("gemini-2.5-flash")
     response = model.generate_content(prompt)
     raw = response.text.strip().replace("```json", "").replace("```", "").strip()
     return json.loads(raw)
