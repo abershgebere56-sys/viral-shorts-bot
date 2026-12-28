@@ -118,7 +118,8 @@ Return ONLY valid JSON (no markdown, no backticks):
     model = genai.GenerativeModel("gemini-3.5-flash-lite")
     response = model.generate_content(prompt)
     raw = response.text.strip().replace("```json", "").replace("```", "").strip()
-    return json.loads(raw)
+    return json.loads(raw, strict=False)
+
 
 # ==========================================
 # 5. FFMPEG B&W CINEMATIC 9:16 RENDERER
