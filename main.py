@@ -198,7 +198,7 @@ def main():
     print(f"Video Query: {data['video_query']}")
 
     bg_video = fetch_hd_video_clip(data["video_query"], "bg_video.mp4")
-    final_video = build_bw_short(bg_video, data["quote_text"], "short_output.mp4", duration=15)
+    final_video = build_bw_short(bg_video, data["quote_text"], "short_output.mp4", duration=25,60)
     upload_to_youtube(final_video, data["title"], data["description"])
 
 
