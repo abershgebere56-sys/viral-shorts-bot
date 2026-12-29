@@ -3,10 +3,9 @@ name: Viral Shorts Auto-Upload
 on:
   workflow_dispatch: # Lets you click a button to run it manually
   schedule:
-    - cron: '0 8 * * *'   # 11:00 AM EAT (Europe / UK peak)
-    - cron: '0 15 * * *'  # 6:00 PM EAT (USA morning + Europe evening)
-    - cron: '0 23 * * *'  # 2:00 AM EAT (USA prime-time evening)
-
+    - cron: '17 9 * * *'   # 12:17 PM EAT
+    - cron: '23 14 * * *'  # 5:23 PM EAT
+    - cron: '41 18 * * *'  # 9:41 PM EAT
 
 jobs:
   run-bot:
@@ -37,7 +36,4 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
-
         run: python main.py
-      
-
