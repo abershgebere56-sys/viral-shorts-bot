@@ -450,7 +450,7 @@ def build_bw_short(bg_video_path, quote_text, music_path=None, output_path="shor
 def build_timeline_short(slides, prefer_real=True, music_path=None, output_path="short_output.mp4"):
     font_path = get_font_path()
     slide_clips = []
-    slide_dur = 3.0
+    slide_dur = 4.0
 
     for i, slide in enumerate(slides):
         img_path = f"slide_{i}.jpg"
