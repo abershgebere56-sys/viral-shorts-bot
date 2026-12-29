@@ -279,7 +279,8 @@ def fetch_best_hd_image(query, save_path, prefer_real=True):
 # 5. GEMINI CONTENT GENERATOR (5 STYLES)
 # ==========================================
 def generate_content_data():
-    styles = ["life_truth", "comment_bait", "raw_pain", "stoic_silence", "timeline_countdown"]
+    styles = ["life_truth", "comment_bait", "raw_pain", "stoic_silence", "timeline_countdown", "football_quote", "warrior_motivation"]
+
     run_number = int(os.getenv("GITHUB_RUN_NUMBER", str(random.randint(0, 999))))
     style = styles[run_number % len(styles)]
     print(f"Run #{run_number} -> Selected style: {style}")
@@ -351,6 +352,35 @@ Return ONLY valid JSON (no markdown, no backticks):
   ]
 }
 """,
+             "football_quote": """
+Create a viral, fresh quote or comment-bait question made for a dark black-and-white emotional football edit (Ronaldo, Neymar, Messi vibe).
+Alternate between:
+- Hungry ambition & discipline (chasing greatness at a young age, silent sacrifice, proving everyone wrong)
+- Relatable football-life comment-bait questions that make viewers reply in the comments.
+NEVER repeat clichés. Plain ASCII only, no emojis, max 16 words.
+
+Return ONLY valid JSON (no markdown, no backticks):
+{
+  "title": "Short emotional football/ambition title under 55 chars #shorts",
+  "description": "Drop your answer below. #shorts #football #mindset #quotes",
+  "quote_text": "One unique emotional quote or comment-bait question (max 16 words, plain ASCII only)",
+  "video_query": "stadium night rain dark"
+}
+""",
+        "warrior_motivation": """
+Create a viral, high-testosterone, fearless motivation quote for a dark black-and-white YouTube Short.
+Vibe: intense discipline, protecting your family/mother/peace at all costs, unstoppable mindset, refusing to be broken, warrior energy.
+NEVER sound soft, NEVER repeat clichés. Plain ASCII only, no emojis, max 16 words.
+
+Return ONLY valid JSON (no markdown, no backticks):
+{
+  "title": "Short intense motivation title under 55 chars #shorts",
+  "description": "Stay dangerous. Stay disciplined. #shorts #motivation #mindset #discipline",
+  "quote_text": "One ruthless, high-testosterone motivation quote (max 16 words, plain ASCII only)",
+  "video_query": "dark gym night rain"
+}
+""",
+   
     }
 
     model = genai.GenerativeModel(
