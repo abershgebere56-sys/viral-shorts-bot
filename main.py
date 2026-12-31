@@ -255,7 +255,7 @@ Return ONLY valid JSON (no markdown, no backticks):
 """
 
     model = genai.GenerativeModel(
-        "gemini-2.5-flash",
+        "gemini-3.5-flash",
         generation_config={"temperature": 1.2, "top_p": 0.95},
     )
     response = model.generate_content(prompt)
