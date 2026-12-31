@@ -225,7 +225,7 @@ def generate_content_data():
     chosen_angle = random.choice(angles)
     run_seed = f"{datetime.datetime.utcnow().isoformat()}-{random.randint(1000, 9999)}"
 
-        prompt = f"""
+    prompt = f"""
 Unique Run ID: {run_seed}
 You are writing for a dark cinematic YouTube Shorts channel called Ghost Soldier.
 Write ONE completely original, never-before-heard 5-sentence mini-story.
