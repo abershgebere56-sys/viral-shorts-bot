@@ -272,7 +272,7 @@ Return ONLY valid JSON (no markdown, no backticks):
 def build_story_short(clips, sentences, voiceover_path, music_path=None, output_path="short_output.mp4"):
     font_path = get_font_path()
     voice_dur = get_audio_duration(voiceover_path)
-    total_dur = max(12.0, voice_dur + 3.0)
+    total_dur = max(12.0, voice_dur + 7.0)
 
     num_sentences = len(sentences)
     seg_dur = total_dur / num_sentences
@@ -325,9 +325,9 @@ def build_story_short(clips, sentences, voiceover_path, music_path=None, output_
 
     # Mix: Voiceover at 100% volume + Soft Music at 18% volume
     if music_path:
-        fade_start = max(0.0, total_dur - 1.5)
+        fade_start = max(0.0, total_dur - 2.0)
         filter_complex = (
-            f"[1:a]volume=1.15,apad=pad_dur=3.0[vo];"
+            f"[1:a]volume=1.15,apad=pad_dur=7.0[vo];"
             f"[2:a]volume='if(lt(t,{voice_dur:.2f}),0.45,0.90)':eval=frame,"
             f"afade=t=out:st={fade_start:.2f}:d=1.5[bg];"
             f"[vo][bg]amix=inputs=2:duration=first:normalize=0:dropout_transition=2[aout]"
