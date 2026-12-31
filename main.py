@@ -225,19 +225,19 @@ def generate_content_data():
     chosen_angle = random.choice(angles)
     run_seed = f"{datetime.datetime.utcnow().isoformat()}-{random.randint(1000, 9999)}"
 
-    prompt = f"""
+        prompt = f"""
 Unique Run ID: {run_seed}
 You are writing for a dark cinematic YouTube Shorts channel called Ghost Soldier.
-Write ONE completely original, never-before-heard 3-sentence mini-story.
+Write ONE completely original, never-before-heard 5-sentence mini-story.
 Topic angle: {chosen_angle}
 
 Strict rules:
 - NO sample quotes, NO cliches, NO generic motivational slogans.
 - Sentence 1 (hook): 1 sharp emotional sentence that stops the viewer from scrolling.
-- Sentence 2 (conflict): 1 raw, honest sentence about the betrayal, silence, or struggle.
-- Sentence 3 (comeback): 1 cold, unforgettable punchline about rising quietly.
+- Sentences 2 to 4 (story/conflict): Build real tension about betrayal, silence, or quiet struggle.
+- Sentence 5 (comeback): 1 cold, unforgettable punchline about rising quietly.
 - Plain ASCII English ONLY. No emojis, no hashtags, no quotation marks.
-- Total length: 30 to 48 words so it takes 12 to 18 seconds to narrate.
+- Total length: 70 to 105 words so it takes 25 to 45 seconds to narrate (under 60 seconds max).
 - NEVER reuse ideas, phrasing, or openings from these past hooks:
 {past_block}
 
@@ -247,12 +247,15 @@ Return ONLY valid JSON (no markdown, no backticks):
   "description": "Drop your thoughts below. #shorts #mindset #ghostsoldier #stoic",
   "sentences": [
     "Sentence 1 hook here.",
-    "Sentence 2 conflict here.",
-    "Sentence 3 comeback here."
+    "Sentence 2 here.",
+    "Sentence 3 here.",
+    "Sentence 4 here.",
+    "Sentence 5 comeback here."
   ],
   "video_query": "2-3 word moody dark aesthetic video keyword"
 }}
 """
+
 
     model = genai.GenerativeModel(
         "gemini-3.5-flash",
