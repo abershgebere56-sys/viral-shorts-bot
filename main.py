@@ -323,12 +323,14 @@ def build_story_short(clips, sentences, voiceover_path, music_path=None, output_
 
     # Mix: Voiceover at 100% volume + Soft Music at 18% volume
     if music_path:
-        fade_start = max(0.0, total_dur - 2.5)
+        fade_start = max(0.0, total_dur - 1.5)
         filter_complex = (
-            f"[1:a]volume=1.0[vo];"
-            f"[2:a]volume=0.18,afade=t=out:st={fade_start:.2f}:d=2.5[bg];"
-            f"[vo][bg]amix=inputs=2:duration=first:dropout_transition=2[aout]"
+            f"[1:a]volume=1.15,apad=pad_dur=3.0[vo];"
+            f"[2:a]volume='if(lt(t,{voice_dur:.2f}),0.45,0.90)':eval=frame,"
+            f"afade=t=out:st={fade_start:.2f}:d=1.5[bg];"
+            f"[vo][bg]amix=inputs=2:duration=first:normalize=0:dropout_transition=2[aout]"
         )
+
         subprocess.run([
             "ffmpeg", "-y",
             "-i", visual_only,
