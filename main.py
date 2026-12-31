@@ -271,7 +271,9 @@ Return ONLY valid JSON (no markdown, no backticks):
 # ==========================================
 def build_story_short(clips, sentences, voiceover_path, music_path=None, output_path="short_output.mp4"):
     font_path = get_font_path()
-    total_dur = max(10.0, get_audio_duration(voiceover_path) + 0.8)
+    voice_dur = get_audio_duration(voiceover_path)
+    total_dur = max(12.0, voice_dur + 3.0)
+
     num_sentences = len(sentences)
     seg_dur = total_dur / num_sentences
 
